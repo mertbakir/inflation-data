@@ -42,7 +42,7 @@ def parse_tuik(text):
     ]
 
 
-def refresh_feed(enag: Path | None):
+def refresh_feed(enag: Path):
     fred = parse_fred(fetch_text(FRED_URL))
     tuik = parse_tuik(
         fetch_text(
@@ -61,13 +61,12 @@ def refresh_feed(enag: Path | None):
         series_payload("us-cpi", "USD", FRED_SOURCE, "published: 1982–84=100", fred),
         series_payload("tuik-cpi", "TRY", TUIK_SOURCE, "published: 2025=100", tuik),
     ]
-    if enag is not None:
-        rows = enag_rates(enag.read_text(encoding="utf-8-sig"))
-        index = rates_to_index(rows, "2019-12", decimal_value("100"))
-        # The anchor sets the scale and predates ENAG's first observation.
-        series.append(
-            series_payload(
-                "enag-cpi", "TRY", ENAG_SOURCE, "derived: 2019-12=100", index[1:]
-            )
+    rows = enag_rates(enag.read_text(encoding="utf-8-sig"))
+    index = rates_to_index(rows, "2019-12", decimal_value("100"))
+    # The anchor sets the scale and predates ENAG's first observation.
+    series.append(
+        series_payload(
+            "enag-cpi", "TRY", ENAG_SOURCE, "derived: 2019-12=100", index[1:]
         )
+    )
     return {"schema_version": 1, "series": series}

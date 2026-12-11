@@ -17,29 +17,31 @@ The anchor is the month immediately before the first rate. A January rate of 2% 
 
 For the legacy TÜİK file that starts with a February 2003 rate, choose January 2003 as the anchor. This reconstructs an index from the supplied percentages. The live feed uses published levels for TÜİK.
 
-## Build a feed
+## Maintained feed
+
+[`data/inflation.json`](data/inflation.json) is the complete snapshot that Kin can consume. The default-branch URL is `https://raw.githubusercontent.com/mertbakir/inflation-data/master/data/inflation.json`. Clients can use one HTTPS request and retain a previously validated snapshot for offline use. Provider requests run only during maintenance of this repository.
+
+Run the refresh from the checkout, then review and commit the data diff.
 
 ```sh
-uv run python cli.py refresh --output inflation.json
-uv run python cli.py refresh --enag /path/to/inflation_enag.tsv --output inflation.json
+uv run python cli.py refresh
+uv run python -m unittest discover -s tests
+git diff -- data
 ```
 
-The refresh downloads BLS CPI-U via FRED and the all-items TÜİK CPI series from DataBrowser. The TÜİK series uses the official 2025-base history starting in January 2005. A failed refresh leaves the previous output in place.
+The refresh downloads BLS CPI-U via FRED and the all-items TÜİK CPI series from DataBrowser. It reads the tracked ENAG monthly rates and regenerates the three series together. The TÜİK series uses the official 2025-base history starting in January 2005. A failed refresh leaves the previous output in place. To preview a refresh separately, pass `--output /path/to/inflation.json`.
 
 ### Add an ENAG month
 
 1. Find the provider's bulletin for the reference month and verify the headline **month-over-month** rate.
-2. Append the reference month, percentage without the percent sign, and bulletin URL to the TSV, separated by tabs. Record each month once. Verify and fill any gap before extending the index.
-3. Rebuild the feed and check the diff. Confirm the new index divided by the previous index reproduces the reported monthly change after subtracting 1. Review any revisions to existing months.
-4. Confirm redistribution terms before including ENAG observations in a public release.
+2. Append the reference month, percentage without the percent sign, and bulletin URL to [`data/enag-monthly.tsv`](data/enag-monthly.tsv), separated by tabs. Record each month once. Verify and fill any gap before extending the index.
+3. Run the same refresh and checks above. Review any revisions to existing months.
 
-The ENAG series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the published series.
+The initial ENAG inputs come from the operator-maintained TSV through July 2026. They use the ENAG series landing page as attribution where a month-specific URL is unavailable. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed.
 
 ## Feed format
 
 The JSON object has `schema_version` set to 1. Each entry in `series` includes a stable `id`, ISO `currency`, `source_url`, `index_basis`, and month-sorted `observations`. Each observation includes `month` in YYYY-MM, `index` as a decimal string or null when missing, and an optional `source_url` for the specific release. A change of index basis requires rebuilding the complete series together.
-
-Versioned releases can attach the generated file as `inflation.json`. Clients can fetch `releases/latest/download/inflation.json` and keep their last valid snapshot for offline use.
 
 ## Checks
 

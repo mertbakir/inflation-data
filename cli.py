@@ -18,6 +18,8 @@ from inflation import (
 )
 from providers import refresh_feed
 
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,8 +41,8 @@ def main(argv=None):
     refresh = commands.add_parser(
         "refresh", help="Build a feed from BLS, TÜİK, and optional ENAG"
     )
-    refresh.add_argument("--enag", type=Path)
-    refresh.add_argument("--output", type=Path, required=True)
+    refresh.add_argument("--enag", type=Path, default=DATA_DIR / "enag-monthly.tsv")
+    refresh.add_argument("--output", type=Path, default=DATA_DIR / "inflation.json")
     args = parser.parse_args(argv)
     try:
         if args.command == "refresh":
