@@ -12,3 +12,9 @@ Generated from [data/inflation.json](data/inflation.json). Index levels use each
 | [`uk-cpi`](https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7bt) | GBP | 1988-01 | 2026-10 | 144.90 | published: 2015=100 |
 | [`japan-cpi`](https://www.e-stat.go.jp/en/stat-search/files?layout=datalist&cycle=0&toukei=00200573&tstat=000001243876&tclass1=000001243880&tclass2=000001243881&tclass3=000001243883&tclass4=000001243886) | JPY | 1970-01 | 2026-10 | 103.10 | published: 2025=100 |
 | [`canada-cpi`](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401) | CAD | 1914-01 | 2026-10 | 170.40 | published: 2002=100 |
+
+## Missing observations
+
+| Series | Month | Reason |
+| --- | --- | --- |
+| `us-cpi` | 2025-10 | [BLS did not publish all-items CPI for this month](https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm) |

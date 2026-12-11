@@ -1,8 +1,12 @@
+import io
 import json
 import unittest
+from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from cli import main
 from inflation import enag_rates, month_name, month_number, rates_to_index
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -64,3 +68,33 @@ class PublishedSnapshotTest(unittest.TestCase):
             ],
             [(row.month, row.value, row.source_url) for row in expected],
         )
+
+    def test_gap_check_reports_unpublished_us_cpi_without_failing(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = main(["gaps", "--check"])
+        self.assertEqual(code, 0)
+        self.assertIn("us-cpi", output.getvalue())
+        self.assertIn("2025-10", output.getvalue())
+        self.assertIn("https://www.bls.gov/", output.getvalue())
+
+    def test_gap_check_fails_on_an_unexplained_missing_month(self):
+        snapshot = {
+            "series": [
+                {
+                    "id": "example",
+                    "start_month": "2025-12",
+                    "values": ["100", None, "101"],
+                }
+            ]
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.json"
+            path.write_text(json.dumps(snapshot), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = main(["gaps", "--check", "--input", str(path)])
+        self.assertEqual(code, 1)
+        self.assertIn("example", output.getvalue())
+        self.assertIn("2026-01", output.getvalue())
+        self.assertIn("Unexplained", output.getvalue())
