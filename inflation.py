@@ -1,0 +1,190 @@
+"""Normalize monthly inflation data and convert between index levels and rates."""
+
+import csv
+import io
+import re
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, localcontext
+from urllib.request import Request, urlopen
+
+HUNDRED = Decimal(100)
+MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
+
+
+@dataclass(frozen=True)
+class Observation:
+    month: str
+    value: Decimal | None
+    source_url: str = ""
+
+
+def month_number(month):
+    if not MONTH.fullmatch(month):
+        raise ValueError(f"Expected YYYY-MM, got {month!r}")
+    year, number = map(int, month.split("-"))
+    if year == 0:
+        raise ValueError(f"Invalid year in {month!r}")
+    return year * 12 + number - 1
+
+
+def month_name(number):
+    year, month = divmod(number, 12)
+    return f"{year:04d}-{month + 1:02d}"
+
+
+def decimal_value(value):
+    if value.strip() in ("", "-"):
+        return None
+    try:
+        result = Decimal(value.strip().replace(",", "."))
+    except InvalidOperation as error:
+        raise ValueError(f"Invalid number: {value!r}") from error
+    if not result.is_finite():
+        raise ValueError(f"Expected a finite number, got {value!r}")
+    return result
+
+
+def monthly(observations, *, positive=False):
+    by_month = {}
+    for row in observations:
+        number = month_number(row.month)
+        if number in by_month:
+            raise ValueError(f"Duplicate month: {row.month}")
+        if positive and row.value is not None and row.value <= 0:
+            raise ValueError(f"Index must be positive in {row.month}")
+        by_month[number] = row
+    if not by_month:
+        raise ValueError("No observations")
+    return [
+        by_month.get(number, Observation(month_name(number), None))
+        for number in range(min(by_month), max(by_month) + 1)
+    ]
+
+
+def rates_to_index(observations, anchor_month, anchor_value):
+    rows = monthly(observations)
+    if anchor_value is None or anchor_value <= 0 or not anchor_value.is_finite():
+        raise ValueError("A positive anchor index is required")
+    if month_number(rows[0].month) != month_number(anchor_month) + 1:
+        raise ValueError("Anchor month must immediately precede the first rate")
+    result = [Observation(anchor_month, anchor_value)]
+    with localcontext() as ctx:
+        ctx.prec = 40
+        index = anchor_value
+        for row in rows:
+            if row.value is None:
+                raise ValueError(f"Cannot chain past missing rate for {row.month}")
+            if row.value <= -HUNDRED:
+                raise ValueError(f"Rate must exceed -100% in {row.month}")
+            index *= 1 + row.value / HUNDRED
+            result.append(Observation(row.month, index, row.source_url))
+    return result
+
+
+def index_to_rates(observations):
+    rows = monthly(observations, positive=True)
+    result = []
+    previous = None
+    with localcontext() as ctx:
+        ctx.prec = 40
+        for row in rows:
+            value = None
+            if row.value is not None and previous is not None:
+                value = (row.value / previous - 1) * HUNDRED
+            result.append(Observation(row.month, value, row.source_url))
+            previous = row.value
+    return result
+
+
+def table(text, delimiter, field):
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")), delimiter=delimiter)
+    if not {"month", field}.issubset(reader.fieldnames or []):
+        raise ValueError(f"Input needs month and {field} columns")
+    return [
+        Observation(
+            row["month"], decimal_value(row[field] or ""), row.get("source_url") or ""
+        )
+        for row in reader
+    ]
+
+
+def enag_rates(text):
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter="\t")
+    observations = []
+    for row in reader:
+        if not row:
+            continue
+        if len(row) not in (2, 3):
+            raise ValueError(
+                f"Expected month, rate, and optional URL on line {reader.line_num}"
+            )
+        observations.append(
+            Observation(row[0], decimal_value(row[1]), row[2] if len(row) == 3 else "")
+        )
+    return observations
+
+
+def tuik_rates(text):
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter="\t")
+    header = next(reader, [])
+    if len(header) != 13 or header[0] != "Yıl":
+        raise ValueError("Expected a TÜİK year column followed by 12 month columns")
+    observations = []
+    for row in reader:
+        if not row:
+            continue
+        for month, value in enumerate(row[1:], start=1):
+            if value.strip():
+                observations.append(
+                    Observation(f"{row[0]}-{month:02d}", decimal_value(value))
+                )
+    return observations
+
+
+def bls_indices(text):
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")), delimiter="\t")
+    reader.fieldnames = [field.strip() for field in reader.fieldnames or []]
+    observations = []
+    for row in reader:
+        period = row["period"].strip()
+        if row["series_id"].strip() == "CUUR0000SA0" and period != "M13":
+            if not period.startswith("M"):
+                raise ValueError(f"Invalid BLS period: {period!r}")
+            observations.append(
+                Observation(
+                    f"{row['year'].strip()}-{period[1:]}", decimal_value(row["value"])
+                )
+            )
+    return observations
+
+
+def write_table(rows, field, stream):
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["month", field, "source_url"])
+    for row in rows:
+        writer.writerow(
+            [row.month, "" if row.value is None else row.value, row.source_url]
+        )
+
+
+def series_payload(series_id, currency, source, basis, rows):
+    return {
+        "id": series_id,
+        "currency": currency,
+        "source_url": source,
+        "index_basis": basis,
+        "observations": [
+            {
+                "month": row.month,
+                "index": None if row.value is None else format(row.value, "f"),
+                **({"source_url": row.source_url} if row.source_url else {}),
+            }
+            for row in monthly(rows, positive=True)
+        ],
+    }
+
+
+def fetch_text(url, *, method="GET", data=None, headers=None):
+    request = Request(url, method=method, data=data, headers=headers or {})
+    with urlopen(request, timeout=45) as response:
+        return response.read().decode("utf-8-sig")
