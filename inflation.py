@@ -188,7 +188,7 @@ def series_payload(series_id, currency, source, basis, rows):
     }
 
 
-def fetch_text(url, *, method="GET", data=None, headers=None):
+def fetch_text(url, *, method="GET", data=None, headers=None, encoding="utf-8-sig"):
     command = [
         "curl",
         "--fail",
@@ -214,4 +214,4 @@ def fetch_text(url, *, method="GET", data=None, headers=None):
     if result.returncode:
         reason = result.stderr.decode("utf-8", errors="replace").strip()
         raise OSError(f"Could not fetch {url}: {reason}")
-    return result.stdout.decode("utf-8-sig")
+    return result.stdout.decode(encoding)

@@ -1,6 +1,6 @@
 # Inflation data
 
-Monthly consumer price indices and conversion tools for the US, the euro area, and Türkiye.
+Monthly consumer price indices and conversion tools for the US, the euro area, Türkiye, the UK, Japan, and Canada.
 
 ## Convert monthly rates and indices
 
@@ -23,7 +23,7 @@ For the legacy TÜİK file that starts with a February 2003 rate, choose January
 
 [STATE.md](STATE.md) shows the first month, latest available month, and latest index level for each series in the checked-in snapshot.
 
-GitHub Actions fetches BLS CPI-U through FRED, Eurostat, TÜİK, and İTO daily. It uses the ENAG rates already in the repository and produces one normalized snapshot. If the data or coverage table changed, it opens or updates a PR. The file Kin reads changes when that PR merges into `master`.
+GitHub Actions fetches BLS CPI-U through FRED, Eurostat, TÜİK, İTO, the UK ONS, Japan’s Statistics Bureau, and Statistics Canada daily. It uses the ENAG rates already in the repository and produces one normalized snapshot. If the data or coverage table changed, it opens or updates a PR. The file Kin reads changes when that PR merges into `master`.
 
 To refresh locally, run these commands in the checkout and review the diff.
 
@@ -43,6 +43,9 @@ A failed refresh leaves the previous output in place. To preview a refresh separ
 | `tuik-cpi` | TRY | TÜİK national all-items index, 2025=100. Official DataBrowser history starts in January 2005. |
 | `enag-cpi` | TRY | ENAG national series reconstructed from the tracked monthly rates. |
 | `ito-istanbul-cpi` | TRY | İTO monthly Istanbul index, 2023=100. The current headline table starts in January 2024. |
+| `uk-cpi` | GBP | UK ONS all-items index, 2015=100 (series D7BT). |
+| `japan-cpi` | JPY | Statistics Bureau of Japan nationwide all-items index, 2025=100, via e-Stat. |
+| `canada-cpi` | CAD | Statistics Canada national all-items index, 2002=100 (vector 41690973). |
 
 One currency can have several series. The euro area aggregate is the broad EUR measure. National HICP series from Eurostat can be added under their own IDs when country-specific comparisons are needed. İTO covers Istanbul and should be labeled accordingly.
 
