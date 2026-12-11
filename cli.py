@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 from inflation import (
@@ -27,7 +28,7 @@ def write_state(payload, stream):
     print(
         "# Published inflation series\n\n"
         "Generated from [data/inflation.json](data/inflation.json). "
-        "Values are index levels on each series’ own scale.\n\n"
+        "Index levels use each series’ own scale and are rounded to two decimals here.\n\n"
         "| Series | Currency | From | Latest observation | Latest index | Scale |\n"
         "| --- | --- | --- | --- | ---: | --- |",
         file=stream,
@@ -39,7 +40,7 @@ def write_state(payload, stream):
             (i for i in reversed(range(len(values))) if values[i] is not None), None
         )
         last = month_name(month_number(start) + offset) if offset is not None else "—"
-        level = values[offset] if offset is not None else "—"
+        level = f"{Decimal(values[offset]):.2f}" if offset is not None else "—"
         print(
             f"| [`{series['id']}`]({series['source_url']}) | {series['currency']} "
             f"| {start} | {last} | {level} | {series['index_basis']} |",
