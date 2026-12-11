@@ -48,7 +48,10 @@ def main(argv=None):
         if args.command == "refresh":
             payload = refresh_feed(args.enag)
             temporary = args.output.with_suffix(args.output.suffix + ".tmp")
-            temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+            temporary.write_text(
+                json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n",
+                encoding="utf-8",
+            )
             temporary.replace(args.output)
         else:
             text = args.input.read_text(encoding="utf-8-sig")

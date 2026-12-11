@@ -53,6 +53,18 @@ class ConversionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be positive"):
             series_payload("id", "TRY", "", "", [Observation("2005-01", Decimal(0))])
 
+    def test_compact_payload_keeps_a_gap_and_source_offset(self):
+        first = Observation("2025-12", Decimal("100.00"))
+        second = Observation(
+            "2026-02", Decimal("101.234567890123456789"), "https://example.com/cpi"
+        )
+        series = series_payload("id", "TRY", "", "", [second, first])
+        self.assertEqual(series["start_month"], "2025-12")
+        self.assertEqual(series["values"], ["100.00", None, "101.234567890123456789"])
+        self.assertEqual(
+            series["observation_sources"], {"2": "https://example.com/cpi"}
+        )
+
 
 class UpstreamTest(unittest.TestCase):
     def test_fred_preserves_explicit_missing_observation(self):
