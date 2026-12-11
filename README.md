@@ -21,7 +21,7 @@ For the legacy TÜİK file that starts with a February 2003 rate, choose January
 
 [`data/inflation.json`](data/inflation.json) is the complete snapshot that Kin can consume. The default-branch URL is `https://raw.githubusercontent.com/mertbakir/inflation-data/master/data/inflation.json`. Clients can use one HTTPS request and retain a previously validated snapshot for offline use. Provider requests run only during maintenance of this repository.
 
-[STATE.md](STATE.md) shows the first month, latest available month, and latest index level for each series in the checked-in snapshot.
+[STATE.md](STATE.md) shows the first month, latest available month, and latest index level for each series in the checked-in snapshot, followed by any missing observations.
 
 GitHub Actions fetches BLS CPI-U through FRED, Eurostat, TÜİK, İTO, the UK ONS, Japan’s Statistics Bureau, and Statistics Canada daily. It uses the ENAG rates already in the repository and produces one normalized snapshot. If the data or coverage table changed, it opens or updates a PR. The file Kin reads changes when that PR merges into `master`.
 
@@ -68,6 +68,12 @@ For example, a series starting in December 2025 can have a gap in January and a 
 ```
 
 A change of index basis requires rebuilding the complete series together. Use `jq . data/inflation.json` to inspect the generated file with readable indentation.
+
+## Missing observations
+
+Run `uv run python cli.py gaps` to list every month explicitly marked `null` in the snapshot. Use `--input PATH` to inspect another snapshot and `--check` to exit with status 1 if any gap has no documented reason.
+
+The US all-items CPI for October 2025 is deliberately `null`. The Bureau of Labor Statistics [did not publish the value](https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm) after the federal shutdown interrupted data collection.
 
 ## Checks
 

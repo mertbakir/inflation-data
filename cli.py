@@ -22,6 +22,12 @@ from inflation import (
 from providers import refresh_feed
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+KNOWN_GAPS = {
+    ("us-cpi", "2025-10"): (
+        "BLS did not publish all-items CPI for this month",
+        "https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm",
+    ),
+}
 
 
 def write_state(payload, stream):
@@ -46,6 +52,30 @@ def write_state(payload, stream):
             f"| {start} | {last} | {level} | {series['index_basis']} |",
             file=stream,
         )
+
+    print("\n## Missing observations\n", file=stream)
+    write_gaps(payload, stream)
+
+
+def write_gaps(payload, stream):
+    gaps = []
+    for series in payload["series"]:
+        start = month_number(series["start_month"])
+        gaps.extend(
+            (series["id"], month_name(start + offset))
+            for offset, value in enumerate(series["values"])
+            if value is None
+        )
+    if not gaps:
+        print("No missing observations in the feed.", file=stream)
+        return False
+
+    print("| Series | Month | Reason |\n| --- | --- | --- |", file=stream)
+    for series_id, month in gaps:
+        known = KNOWN_GAPS.get((series_id, month))
+        reason = f"[{known[0]}]({known[1]})" if known else "Unexplained"
+        print(f"| `{series_id}` | {month} | {reason} |", file=stream)
+    return any(gap not in KNOWN_GAPS for gap in gaps)
 
 
 def main(argv=None):
@@ -72,6 +102,9 @@ def main(argv=None):
     refresh.add_argument("--output", type=Path, default=DATA_DIR / "inflation.json")
     state = commands.add_parser("state", help="Describe coverage in a feed as Markdown")
     state.add_argument("--input", type=Path, default=DATA_DIR / "inflation.json")
+    gaps = commands.add_parser("gaps", help="List missing observations in a feed")
+    gaps.add_argument("--input", type=Path, default=DATA_DIR / "inflation.json")
+    gaps.add_argument("--check", action="store_true", help="Fail on unexplained gaps")
     args = parser.parse_args(argv)
     try:
         if args.command == "refresh":
@@ -84,6 +117,11 @@ def main(argv=None):
             temporary.replace(args.output)
         elif args.command == "state":
             write_state(json.loads(args.input.read_text(encoding="utf-8")), sys.stdout)
+        elif args.command == "gaps":
+            unexpected = write_gaps(
+                json.loads(args.input.read_text(encoding="utf-8")), sys.stdout
+            )
+            return int(args.check and unexpected)
         else:
             text = args.input.read_text(encoding="utf-8-sig")
             delimiter = "\t" if args.format == "tsv" else ","
@@ -110,4 +148,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
