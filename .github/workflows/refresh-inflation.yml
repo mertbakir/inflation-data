@@ -22,11 +22,15 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
       - name: Refresh tracked feed
-        run: uv run python cli.py refresh
+        run: |
+          uv run python cli.py refresh
+          uv run python cli.py state > STATE.md
       - name: Propose data update
         uses: peter-evans/create-pull-request@v8
         with:
-          add-paths: data/inflation.json
+          add-paths: |
+            data/inflation.json
+            STATE.md
           branch: automation/refresh-inflation-feed
           delete-branch: true
           commit-message: 'chore: refresh inflation feed data'

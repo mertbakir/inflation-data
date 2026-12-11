@@ -21,12 +21,17 @@ For the legacy TÜİK file that starts with a February 2003 rate, choose January
 
 [`data/inflation.json`](data/inflation.json) is the complete snapshot that Kin can consume. The default-branch URL is `https://raw.githubusercontent.com/mertbakir/inflation-data/master/data/inflation.json`. Clients can use one HTTPS request and retain a previously validated snapshot for offline use. Provider requests run only during maintenance of this repository.
 
-Run the refresh from the checkout, then review and commit the data diff.
+[STATE.md](STATE.md) shows the first month, latest available month, and latest index level for each series in the checked-in snapshot.
+
+GitHub Actions fetches BLS CPI-U through FRED, Eurostat, TÜİK, and İTO daily. It uses the ENAG rates already in the repository and produces one normalized snapshot. If the data or coverage table changed, it opens or updates a PR. The file Kin reads changes when that PR merges into `master`.
+
+To refresh locally, run these commands in the checkout and review the diff.
 
 ```sh
 uv run python cli.py refresh
+uv run python cli.py state > STATE.md
 uv run python -m unittest discover -s tests
-git diff -- data
+git diff -- data STATE.md
 ```
 
 A failed refresh leaves the previous output in place. To preview a refresh separately, pass `--output /path/to/inflation.json`.
@@ -47,7 +52,7 @@ One currency can have several series. The euro area aggregate is the broad EUR m
 2. Append the reference month, percentage without the percent sign, and bulletin URL to [`data/enag-monthly.tsv`](data/enag-monthly.tsv), separated by tabs. Record each month once. Verify and fill any gap before extending the index.
 3. Run the same refresh and checks above. Review any revisions to existing months.
 
-The initial ENAG inputs come from the operator-maintained TSV through July 2026. The August to November 2026 updates were cross-checked against ENAG’s public announcements. Rows with no link use the ENAG series landing page as attribution. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed.
+The initial ENAG inputs come from the operator-maintained TSV through July 2026. The August to November 2026 updates were cross-checked against ENAG’s public announcements. Rows with no link use the ENAG series landing page as attribution. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed. The importer converts each monthly percentage with `new index = previous index × (1 + monthly percentage / 100)`. For example, a 2% January change turns the anchor of 100 into an index level of 102. This gives ENAG the same `start_month` and `values` structure as the providers that publish index levels directly.
 
 ## Feed format
 
