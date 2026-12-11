@@ -3,6 +3,8 @@
 import csv
 import io
 import json
+import re
+from datetime import datetime
 from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
@@ -32,6 +34,20 @@ EUROSTAT_URL = (
 )
 ITO_SOURCE = "https://ististatistik.ito.org.tr/index.php"
 ITO_URL = "https://ististatistik.ito.org.tr/view/rapor01/index.php"
+
+ONS_SOURCE = "https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7bt"
+ONS_URL = f"{ONS_SOURCE}/mm23/data"
+STATCAN_SOURCE = "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+STATCAN_URL = (
+    "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorsAndLatestNPeriods"
+)
+STATCAN_VECTOR = 41690973
+JAPAN_HOST = "https://www.e-stat.go.jp"
+JAPAN_SOURCE = (
+    f"{JAPAN_HOST}/en/stat-search/files?layout=datalist&cycle=0"
+    "&toukei=00200573&tstat=000001243876&tclass1=000001243880"
+    "&tclass2=000001243881&tclass3=000001243883&tclass4=000001243886"
+)
 
 
 def parse_fred(text):
@@ -125,6 +141,64 @@ def parse_ito(text):
     return observations
 
 
+def parse_ons(text):
+    data = json.loads(text)
+    if data["description"]["cdid"] != "D7BT":
+        raise ValueError("Expected the ONS all-items CPI series D7BT")
+    return [
+        Observation(
+            datetime.strptime(row["date"], "%Y %b").strftime("%Y-%m"),
+            decimal_value(row["value"]),
+        )
+        for row in data["months"]
+    ]
+
+
+def parse_statcan(text):
+    (result,) = json.loads(text, parse_float=Decimal)
+    data = result["object"]
+    if result["status"] != "SUCCESS" or data["vectorId"] != STATCAN_VECTOR:
+        raise ValueError("Expected Statistics Canada's all-items CPI vector")
+    rows = [
+        Observation(
+            row["refPer"][:7],
+            Decimal(row["value"]) if row["value"] is not None else None,
+        )
+        for row in data["vectorDataPoint"]
+    ]
+    if min((row.month for row in rows), default=None) != "1914-01":
+        raise ValueError(
+            "Statistics Canada CPI history is incomplete from January 1914"
+        )
+    return rows
+
+
+def japan_csv_url(listing):
+    table_ids = re.findall(
+        r'href="[^"]*[?&;]stat_infid=([0-9]+)"[^>]*>\s*'
+        r"Indices of Items \(January 1970 - the Recent Month\)\s*</a>",
+        listing,
+    )
+    if len(table_ids) != 1:
+        raise ValueError("Expected a single Japanese all-items monthly CSV listing")
+    return (
+        f"{JAPAN_HOST}/en/stat-search/file-download?statInfId={table_ids[0]}&fileKind=1"
+    )
+
+
+def parse_japan(text):
+    reader = csv.reader(io.StringIO(text))
+    header = next((row for row in reader if row and row[0] == "Group/Item"), [])
+    if "All items" not in header:
+        raise ValueError("Expected the Japanese all-items CPI column")
+    column = header.index("All items")
+    return [
+        Observation(f"{row[0][:4]}-{row[0][4:]}", decimal_value(row[column]))
+        for row in reader
+        if row and re.fullmatch(r"[0-9]{4}(0[1-9]|1[0-2])", row[0])
+    ]
+
+
 def refresh_feed(enag: Path):
     fred = parse_fred(fetch_text(FRED_URL))
     tuik = parse_tuik(
@@ -171,6 +245,29 @@ def refresh_feed(enag: Path):
             ),
             series_payload(
                 "ito-istanbul-cpi", "TRY", ITO_SOURCE, "published: 2023=100", ito
+            ),
+        ]
+    )
+    uk = parse_ons(fetch_text(ONS_URL))
+    japan = parse_japan(
+        fetch_text(japan_csv_url(fetch_text(JAPAN_SOURCE)), encoding="cp932")
+    )
+    canada = parse_statcan(
+        fetch_text(
+            STATCAN_URL,
+            method="POST",
+            data=json.dumps([{"vectorId": STATCAN_VECTOR, "latestN": 2000}]).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+    )
+    series.extend(
+        [
+            series_payload("uk-cpi", "GBP", ONS_SOURCE, "published: 2015=100", uk),
+            series_payload(
+                "japan-cpi", "JPY", JAPAN_SOURCE, "published: 2025=100", japan
+            ),
+            series_payload(
+                "canada-cpi", "CAD", STATCAN_SOURCE, "published: 2002=100", canada
             ),
         ]
     )

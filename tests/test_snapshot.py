@@ -23,6 +23,9 @@ class PublishedSnapshotTest(unittest.TestCase):
                 ("enag-cpi", "TRY"),
                 ("euro-area-hicp", "EUR"),
                 ("ito-istanbul-cpi", "TRY"),
+                ("uk-cpi", "GBP"),
+                ("japan-cpi", "JPY"),
+                ("canada-cpi", "CAD"),
             ],
         )
         for series in self.snapshot["series"]:

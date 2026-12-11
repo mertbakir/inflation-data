@@ -9,7 +9,16 @@ from inflation import (
     series_payload,
     table,
 )
-from providers import parse_eurostat, parse_fred, parse_ito, parse_tuik
+from providers import (
+    japan_csv_url,
+    parse_eurostat,
+    parse_fred,
+    parse_ito,
+    parse_japan,
+    parse_ons,
+    parse_statcan,
+    parse_tuik,
+)
 
 
 class ConversionsTest(unittest.TestCase):
@@ -118,5 +127,43 @@ class UpstreamTest(unittest.TestCase):
             [
                 Observation("2026-01", Decimal("275.47")),
                 Observation("2026-02", Decimal("286.07")),
+            ],
+        )
+
+    def test_ons_uses_monthly_all_items_observations(self):
+        source = (
+            '{"description":{"cdid":"D7BT"},"months":[{"date":"2026 OCT","value":"144.9"}],'
+            '"quarters":[{"date":"2026 Q3","value":"144.6"}]}'
+        )
+        self.assertEqual(parse_ons(source), [Observation("2026-10", Decimal("144.9"))])
+
+    def test_statcan_requires_the_complete_national_monthly_vector(self):
+        source = (
+            '[{"status":"SUCCESS","object":{"vectorId":41690973,"vectorDataPoint":['
+            '{"refPer":"2026-10-01","value":170.4},{"refPer":"1914-01-01","value":6.0}]}}]'
+        )
+        self.assertEqual(
+            parse_statcan(source),
+            [
+                Observation("2026-10", Decimal("170.4")),
+                Observation("1914-01", Decimal("6.0")),
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "history is incomplete"):
+            parse_statcan(source.replace("1914-01-01", "1914-02-01"))
+
+    def test_japan_discovers_and_reads_the_all_items_csv(self):
+        html = (
+            '<a href="/en/stat-search/files?cycle=0&amp;stat_infid=123">Subgroup Index</a>'
+            '<a href="/en/stat-search/files?cycle=0&amp;stat_infid=456">'
+            "Indices of Items (January 1970 - the Recent Month)</a>"
+        )
+        self.assertTrue(japan_csv_url(html).endswith("statInfId=456&fileKind=1"))
+        source = "Group/Item,Food,All items\n197001,22.4,27.0\n202610,104.3,103.1\n"
+        self.assertEqual(
+            parse_japan(source),
+            [
+                Observation("1970-01", Decimal("27.0")),
+                Observation("2026-10", Decimal("103.1")),
             ],
         )
