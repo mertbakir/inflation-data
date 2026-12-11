@@ -3,7 +3,7 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from inflation import enag_rates, month_number, rates_to_index
+from inflation import enag_rates, month_name, month_number, rates_to_index
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -14,7 +14,7 @@ class PublishedSnapshotTest(unittest.TestCase):
         cls.snapshot = json.loads((DATA_DIR / "inflation.json").read_text())
 
     def test_each_series_has_valid_monthly_observations(self):
-        self.assertEqual(self.snapshot["schema_version"], 1)
+        self.assertEqual(self.snapshot["schema_version"], 2)
         self.assertEqual(
             [(series["id"], series["currency"]) for series in self.snapshot["series"]],
             [
@@ -29,13 +29,14 @@ class PublishedSnapshotTest(unittest.TestCase):
             with self.subTest(series=series["id"]):
                 self.assertTrue(series["source_url"].startswith("https://"))
                 self.assertTrue(series["index_basis"])
-                rows = series["observations"]
-                self.assertGreater(len(rows), 1)
-                months = [month_number(row["month"]) for row in rows]
-                self.assertEqual(months, list(range(months[0], months[-1] + 1)))
-                levels = [
-                    Decimal(row["index"]) for row in rows if row["index"] is not None
-                ]
+                month_number(series["start_month"])
+                values = series["values"]
+                self.assertGreater(len(values), 1)
+                for offset, source in series.get("observation_sources", {}).items():
+                    self.assertEqual(offset, str(int(offset)))
+                    self.assertIn(int(offset), range(len(values)))
+                    self.assertTrue(source.startswith("https://"))
+                levels = [Decimal(value) for value in values if value is not None]
                 self.assertTrue(levels)
                 self.assertTrue(
                     all(value.is_finite() and value > 0 for value in levels)
@@ -47,10 +48,16 @@ class PublishedSnapshotTest(unittest.TestCase):
         enag = next(
             series for series in self.snapshot["series"] if series["id"] == "enag-cpi"
         )
+        first = month_number(enag["start_month"])
+        sources = enag.get("observation_sources", {})
         self.assertEqual(
             [
-                (row["month"], Decimal(row["index"]), row.get("source_url", ""))
-                for row in enag["observations"]
+                (
+                    month_name(first + offset),
+                    Decimal(value),
+                    sources.get(str(offset), ""),
+                )
+                for offset, value in enumerate(enag["values"])
             ],
             [(row.month, row.value, row.source_url) for row in expected],
         )

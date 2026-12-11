@@ -168,19 +168,23 @@ def write_table(rows, field, stream):
 
 
 def series_payload(series_id, currency, source, basis, rows):
+    observations = monthly(rows, positive=True)
+    sources = {
+        str(offset): row.source_url
+        for offset, row in enumerate(observations)
+        if row.source_url
+    }
     return {
         "id": series_id,
         "currency": currency,
         "source_url": source,
         "index_basis": basis,
-        "observations": [
-            {
-                "month": row.month,
-                "index": None if row.value is None else format(row.value, "f"),
-                **({"source_url": row.source_url} if row.source_url else {}),
-            }
-            for row in monthly(rows, positive=True)
+        "start_month": observations[0].month,
+        "values": [
+            None if row.value is None else format(row.value, "f")
+            for row in observations
         ],
+        **({"observation_sources": sources} if sources else {}),
     }
 
 

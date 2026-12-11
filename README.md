@@ -51,7 +51,15 @@ The initial ENAG inputs come from the operator-maintained TSV through July 2026.
 
 ## Feed format
 
-The JSON object has `schema_version` set to 1. Each entry in `series` includes a stable `id`, ISO `currency`, `source_url`, `index_basis`, and month-sorted `observations`. Each observation includes `month` in YYYY-MM, `index` as a decimal string or null when missing, and an optional `source_url` for the specific release. A change of index basis requires rebuilding the complete series together.
+The JSON object has `schema_version` set to 2. Each entry in `series` includes a stable `id`, ISO `currency`, `source_url`, `index_basis`, `start_month` in YYYY-MM, and a chronological `values` array. Index values are exact decimal strings. Position zero is the start month, each next position advances one calendar month, and a missing observation is `null`. If present, `observation_sources` maps zero-based positions to release URLs and overrides the series-level source for those months.
+
+For example, a series starting in December 2025 can have a gap in January and a source override for February.
+
+```json
+{"start_month":"2025-12","values":["100.00",null,"102.40"],"observation_sources":{"2":"https://example.com/cpi"}}
+```
+
+A change of index basis requires rebuilding the complete series together. Use `jq . data/inflation.json` to inspect the generated file with readable indentation.
 
 ## Checks
 

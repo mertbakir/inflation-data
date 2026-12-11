@@ -174,4 +174,4 @@ def refresh_feed(enag: Path):
             ),
         ]
     )
-    return {"schema_version": 1, "series": series}
+    return {"schema_version": 2, "series": series}
