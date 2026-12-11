@@ -1,0 +1,37 @@
+name: Propose inflation feed refresh
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: inflation-feed-refresh
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Refresh tracked feed
+        run: uv run python cli.py refresh
+      - name: Propose data update
+        uses: peter-evans/create-pull-request@v8
+        with:
+          add-paths: data/inflation.json
+          branch: automation/refresh-inflation-feed
+          delete-branch: true
+          commit-message: 'chore: refresh inflation feed data'
+          title: 'chore: refresh inflation feed data'
+          body: |
+            Automated refresh of `data/inflation.json` from the tracked ENAG input and upstream CPI sources.
+
+            Review changed observations and source provenance before merging. This workflow does not publish a release.
