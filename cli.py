@@ -39,7 +39,7 @@ def main(argv=None):
     to_rates.add_argument("input", type=Path)
     to_rates.add_argument("--format", choices=("csv", "tsv", "bls"), default="csv")
     refresh = commands.add_parser(
-        "refresh", help="Build a feed from BLS, TÜİK, and optional ENAG"
+        "refresh", help="Refresh the maintained monthly index feed"
     )
     refresh.add_argument("--enag", type=Path, default=DATA_DIR / "enag-monthly.tsv")
     refresh.add_argument("--output", type=Path, default=DATA_DIR / "inflation.json")

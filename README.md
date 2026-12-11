@@ -1,10 +1,10 @@
 # Inflation data
 
-Monthly consumer price indices and conversion tools for the US and Türkiye.
+Monthly consumer price indices and conversion tools for the US, the euro area, and Türkiye.
 
 ## Convert monthly rates and indices
 
-Use Python 3.11 or later through uv. The scripts use the standard library.
+Use Python 3.11 or later through uv. The converters use the Python standard library. The network refresh also uses system `curl`.
 
 ```sh
 uv run python cli.py rates-to-index rates.csv --anchor-month 2019-12 --anchor-value 100 > index.csv
@@ -29,7 +29,17 @@ uv run python -m unittest discover -s tests
 git diff -- data
 ```
 
-The refresh downloads BLS CPI-U via FRED and the all-items TÜİK CPI series from DataBrowser. It reads the tracked ENAG monthly rates and regenerates the three series together. The TÜİK series uses the official 2025-base history starting in January 2005. A failed refresh leaves the previous output in place. To preview a refresh separately, pass `--output /path/to/inflation.json`.
+A failed refresh leaves the previous output in place. To preview a refresh separately, pass `--output /path/to/inflation.json`.
+
+| Series ID | Display currency | Source and coverage |
+| --- | --- | --- |
+| `us-cpi` | USD | United States BLS CPI-U through FRED. Monthly all-items index, 1982–84=100. |
+| `euro-area-hicp` | EUR | Eurostat monthly all-items HICP, 2025=100. The published euro-area aggregate accounts for changes in membership over time. |
+| `tuik-cpi` | TRY | TÜİK national all-items index, 2025=100. Official DataBrowser history starts in January 2005. |
+| `enag-cpi` | TRY | ENAG national series reconstructed from the tracked monthly rates. |
+| `ito-istanbul-cpi` | TRY | İTO monthly Istanbul index, 2023=100. The current headline table starts in January 2024. |
+
+One currency can have several series. The euro area aggregate is the broad EUR measure. National HICP series from Eurostat can be added under their own IDs when country-specific comparisons are needed. İTO covers Istanbul and should be labeled accordingly.
 
 ### Add an ENAG month
 
@@ -37,7 +47,7 @@ The refresh downloads BLS CPI-U via FRED and the all-items TÜİK CPI series fro
 2. Append the reference month, percentage without the percent sign, and bulletin URL to [`data/enag-monthly.tsv`](data/enag-monthly.tsv), separated by tabs. Record each month once. Verify and fill any gap before extending the index.
 3. Run the same refresh and checks above. Review any revisions to existing months.
 
-The initial ENAG inputs come from the operator-maintained TSV through July 2026. They use the ENAG series landing page as attribution where a month-specific URL is unavailable. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed.
+The initial ENAG inputs come from the operator-maintained TSV through July 2026. The August to November 2026 updates were cross-checked against ENAG’s public announcements. Rows with no link use the ENAG series landing page as attribution. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed.
 
 ## Feed format
 

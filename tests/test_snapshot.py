@@ -17,7 +17,13 @@ class PublishedSnapshotTest(unittest.TestCase):
         self.assertEqual(self.snapshot["schema_version"], 1)
         self.assertEqual(
             [(series["id"], series["currency"]) for series in self.snapshot["series"]],
-            [("us-cpi", "USD"), ("tuik-cpi", "TRY"), ("enag-cpi", "TRY")],
+            [
+                ("us-cpi", "USD"),
+                ("tuik-cpi", "TRY"),
+                ("enag-cpi", "TRY"),
+                ("euro-area-hicp", "EUR"),
+                ("ito-istanbul-cpi", "TRY"),
+            ],
         )
         for series in self.snapshot["series"]:
             with self.subTest(series=series["id"]):

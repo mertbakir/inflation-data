@@ -9,7 +9,7 @@ from inflation import (
     series_payload,
     table,
 )
-from providers import parse_fred, parse_tuik
+from providers import parse_eurostat, parse_fred, parse_ito, parse_tuik
 
 
 class ConversionsTest(unittest.TestCase):
@@ -68,4 +68,43 @@ class UpstreamTest(unittest.TestCase):
         )
         self.assertEqual(
             parse_tuik(source), [Observation("2026-11", Decimal("142.33"))]
+        )
+
+    def test_eurostat_uses_time_offsets_and_preserves_a_gap(self):
+        source = """{
+          "id": ["freq", "unit", "coicop18", "geo", "time"],
+          "dimension": {
+            "freq": {"category": {"index": {"M": 0}}},
+            "unit": {"category": {"index": {"I25": 0}}},
+            "coicop18": {"category": {"index": {"TOTAL": 0}}},
+            "geo": {"category": {"index": {"EA": 0}}},
+            "time": {"category": {"index": {"2026-01": 0, "2026-02": 1, "2026-03": 2}}}
+          },
+          "value": {"0": 101.25, "2": 102.75}
+        }"""
+        self.assertEqual(
+            parse_eurostat(source),
+            [
+                Observation("2026-01", Decimal("101.25")),
+                Observation("2026-02", None),
+                Observation("2026-03", Decimal("102.75")),
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "Unexpected Eurostat"):
+            parse_eurostat(source.replace('"EA"', '"EU27_2020"'))
+
+    def test_ito_uses_localized_indices_and_skips_future_months(self):
+        month_columns = "".join(f"<th>{month}.Ay</th>" for month in range(1, 13))
+        levels = "<td>275,47</td><td><span>286,07</span></td>" + "<td>-</td>" * 10
+        source = (
+            "<b>İstanbul Tüketici Fiyat İndeksi 2023=100 / Genel İndeks Değerleri</b>"
+            f'<table class="table table-ito"><tr><th>Yıl</th>{month_columns}</tr>'
+            f"<tr><th>2026</th>{levels}</tr></table>"
+        )
+        self.assertEqual(
+            parse_ito(source),
+            [
+                Observation("2026-01", Decimal("275.47")),
+                Observation("2026-02", Decimal("286.07")),
+            ],
         )

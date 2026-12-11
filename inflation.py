@@ -3,9 +3,9 @@
 import csv
 import io
 import re
+import subprocess
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
-from urllib.request import Request, urlopen
 
 HUNDRED = Decimal(100)
 MONTH = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
@@ -185,6 +185,29 @@ def series_payload(series_id, currency, source, basis, rows):
 
 
 def fetch_text(url, *, method="GET", data=None, headers=None):
-    request = Request(url, method=method, data=data, headers=headers or {})
-    with urlopen(request, timeout=45) as response:
-        return response.read().decode("utf-8-sig")
+    command = [
+        "curl",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "45",
+        "--retry",
+        "2",
+        "--request",
+        method,
+    ]
+    for name, value in (headers or {}).items():
+        command.extend(["--header", f"{name}: {value}"])
+    if data is not None:
+        command.extend(["--data-binary", "@-"])
+    result = subprocess.run(
+        [*command, url], input=data, capture_output=True, check=False
+    )
+    if result.returncode:
+        reason = result.stderr.decode("utf-8", errors="replace").strip()
+        raise OSError(f"Could not fetch {url}: {reason}")
+    return result.stdout.decode("utf-8-sig")
