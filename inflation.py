@@ -96,6 +96,49 @@ def index_to_rates(observations):
     return result
 
 
+def merge_rates(preferred, fallback):
+    """Fill absent monthly changes from a fallback without replacing known data."""
+    chosen = {row.month: row for row in monthly(fallback)}
+    for row in monthly(preferred):
+        if row.value is not None or row.month not in chosen:
+            chosen[row.month] = row
+    return monthly(chosen.values())
+
+
+def rates_around_anchor(observations, anchor: Observation):
+    """Apply monthly changes on either side of one index level."""
+    rows = monthly(observations)
+    anchor_offset = month_number(anchor.month) - month_number(rows[0].month)
+    if not 0 <= anchor_offset < len(rows):
+        raise ValueError("Anchor must be within the rate range")
+
+    def factor(row):
+        if row.value is None or row.value <= -HUNDRED:
+            raise ValueError(
+                f"Cannot chain past missing or invalid rate for {row.month}"
+            )
+        return 1 + row.value / HUNDRED
+
+    before = []
+    with localcontext() as ctx:
+        ctx.prec = 40
+        value = anchor.value
+        for offset in range(anchor_offset, 0, -1):
+            value /= factor(rows[offset])
+            # The first level has no incoming change. Attribute it to the
+            # first change used to derive it from the next month's level.
+            source = (
+                rows[offset - 1].source_url if offset > 1 else rows[offset].source_url
+            )
+            before.append(Observation(rows[offset - 1].month, value, source))
+    after = (
+        rates_to_index(rows[anchor_offset + 1 :], anchor.month, anchor.value)[1:]
+        if anchor_offset < len(rows) - 1
+        else []
+    )
+    return [*reversed(before), anchor, *after]
+
+
 def table(text, delimiter, field):
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")), delimiter=delimiter)
     if not {"month", field}.issubset(reader.fieldnames or []):

@@ -14,7 +14,10 @@ from inflation import (
     decimal_value,
     enag_rates,
     fetch_text,
-    rates_to_index,
+    index_to_rates,
+    merge_rates,
+    month_number,
+    rates_around_anchor,
     series_payload,
 )
 
@@ -199,6 +202,23 @@ def parse_japan(text):
     ]
 
 
+def extend_ito(ito, tuik_rates):
+    published = sorted(ito, key=lambda row: row.month)
+    ito_rates = index_to_rates(published)
+    first = published[0]
+    anchor = Observation(first.month, first.value, first.source_url or ITO_SOURCE)
+    extended = rates_around_anchor(merge_rates(ito_rates, tuik_rates), anchor)
+
+    # Reuse exact levels while we are still on the original published scale.
+    # Once a gap needs TÜİK, the resumed İTO changes use the chained scale.
+    exact = {anchor.month: anchor}
+    for i, row in enumerate(published[1:], 1):
+        if month_number(row.month) != month_number(anchor.month) + i:
+            break
+        exact[row.month] = row
+    return [exact.get(row.month, row) for row in extended]
+
+
 def refresh_feed(enag: Path):
     fred = parse_fred(fetch_text(FRED_URL))
     tuik = parse_tuik(
@@ -219,11 +239,22 @@ def refresh_feed(enag: Path):
         series_payload("tuik-cpi", "TRY", TUIK_SOURCE, "published: 2025=100", tuik),
     ]
     rows = enag_rates(enag.read_text(encoding="utf-8-sig"))
-    index = rates_to_index(rows, "2019-12", decimal_value("100"))
-    # The anchor sets the scale and predates ENAG's first observation.
+    tuik_monthly = index_to_rates(tuik)
+    tuik_rates = [
+        Observation(row.month, row.value, TUIK_SOURCE) for row in tuik_monthly
+    ]
+    # Keep ENAG's 2019 anchor; TÜİK changes extend coverage and fill missing months.
+    enag_rates_merged = merge_rates(rows, tuik_rates)
+    index = rates_around_anchor(
+        enag_rates_merged, Observation("2019-12", Decimal(100), TUIK_SOURCE)
+    )
     series.append(
         series_payload(
-            "enag-cpi", "TRY", ENAG_SOURCE, "derived: 2019-12=100", index[1:]
+            "enag-cpi",
+            "TRY",
+            ENAG_SOURCE,
+            "derived: 2019-12=100 with TÜİK fallback",
+            index,
         )
     )
     euro = parse_eurostat(fetch_text(EUROSTAT_URL))
@@ -244,7 +275,11 @@ def refresh_feed(enag: Path):
                 "euro-area-hicp", "EUR", EUROSTAT_SOURCE, "published: 2025=100", euro
             ),
             series_payload(
-                "ito-istanbul-cpi", "TRY", ITO_SOURCE, "published: 2023=100", ito
+                "ito-istanbul-cpi",
+                "TRY",
+                ITO_SOURCE,
+                "derived: 2023=100 chained with TÜİK",
+                extend_ito(ito, tuik_rates),
             ),
         ]
     )
