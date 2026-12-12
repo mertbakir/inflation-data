@@ -41,8 +41,8 @@ A failed refresh leaves the previous output in place. To preview a refresh separ
 | `us-cpi` | USD | United States BLS CPI-U through FRED. Monthly all-items index, 1982–84=100. |
 | `euro-area-hicp` | EUR | Eurostat monthly all-items HICP, 2025=100. The published euro-area aggregate accounts for changes in membership over time. |
 | `tuik-cpi` | TRY | TÜİK national all-items index, 2025=100. Official DataBrowser history starts in January 2005. |
-| `enag-cpi` | TRY | ENAG national series reconstructed from the tracked monthly rates. |
-| `ito-istanbul-cpi` | TRY | İTO monthly Istanbul index, 2023=100. The current headline table starts in January 2024. |
+| `enag-cpi` | TRY | ENAG national monthly rates with TÜİK changes where ENAG has no rate. |
+| `ito-istanbul-cpi` | TRY | İTO monthly Istanbul CPI changes with TÜİK changes where İTO has no consecutive levels. The current headline table starts in January 2024. |
 | `uk-cpi` | GBP | UK ONS all-items index, 2015=100 (series D7BT). |
 | `japan-cpi` | JPY | Statistics Bureau of Japan nationwide all-items index, 2025=100, via e-Stat. |
 | `canada-cpi` | CAD | Statistics Canada national all-items index, 2002=100 (vector 41690973). |
@@ -52,10 +52,16 @@ One currency can have several series. The euro area aggregate is the broad EUR m
 ### Add an ENAG month
 
 1. Find the provider's bulletin for the reference month and verify the headline **month-over-month** rate.
-2. Append the reference month, percentage without the percent sign, and bulletin URL to [`data/enag-monthly.tsv`](data/enag-monthly.tsv), separated by tabs. Record each month once. Verify and fill any gap before extending the index.
+2. Append the reference month, percentage without the percent sign, and bulletin URL to [`data/enag-monthly.tsv`](data/enag-monthly.tsv), separated by tabs. Record each month once. Leave unpublished ENAG months out of the input.
 3. Run the same refresh and checks above. Review any revisions to existing months.
 
-The initial ENAG inputs come from the operator-maintained TSV through July 2026. The August to November 2026 updates were cross-checked against ENAG’s public announcements. Rows with no link use the ENAG series landing page as attribution. The series starts in January 2020 and uses a December 2019 anchor of 100. The anchor establishes the scale and is excluded from the feed. The importer converts each monthly percentage with `new index = previous index × (1 + monthly percentage / 100)`. For example, a 2% January change turns the anchor of 100 into an index level of 102. This gives ENAG the same `start_month` and `values` structure as the providers that publish index levels directly.
+The initial ENAG inputs come from the operator-maintained TSV through July 2026. The August to November 2026 updates were cross-checked against ENAG’s public announcements. Rows with no link use the ENAG series landing page as attribution. ENAG's first tracked change is January 2020, relative to an index of 100 in December 2019.
+
+### TÜİK fallback for ENAG and İTO
+
+The feed uses the selected provider's month-over-month change wherever available. It uses TÜİK's change between consecutive months before the provider's coverage, across internal gaps, and for recent months as soon as TÜİK publishes them. For İTO, two consecutive published levels are needed to calculate a monthly change. When an İTO release fills a gap, its available changes take precedence on the next refresh.
+
+Each series is built by multiplying or dividing by the monthly change around its own anchor. ENAG uses its December 2019 anchor and İTO uses its first published level. Neither series uses TÜİK's raw index levels. If neither source supports a needed monthly change, the refresh fails and keeps the last valid snapshot. The feed identifies the fallback with TÜİK URLs in `observation_sources`.
 
 ## Feed format
 

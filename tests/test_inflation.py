@@ -5,11 +5,15 @@ from inflation import (
     Observation,
     enag_rates,
     index_to_rates,
+    merge_rates,
+    rates_around_anchor,
     rates_to_index,
     series_payload,
     table,
 )
 from providers import (
+    ITO_SOURCE,
+    extend_ito,
     japan_csv_url,
     parse_eurostat,
     parse_fred,
@@ -73,6 +77,62 @@ class ConversionsTest(unittest.TestCase):
         self.assertEqual(
             series["observation_sources"], {"2": "https://example.com/cpi"}
         )
+
+    def test_fallback_fills_gaps_and_chains_around_the_preserved_anchor(self):
+        selected = [
+            Observation("2020-01", Decimal(2), "selected"),
+            Observation("2020-03", Decimal(4), "selected"),
+        ]
+        fallback = [
+            Observation("2019-12", Decimal(1), "tuik"),
+            Observation("2020-01", Decimal(9), "tuik"),
+            Observation("2020-02", Decimal(3), "tuik"),
+            Observation("2020-03", Decimal(8), "tuik"),
+            Observation("2020-04", Decimal(5), "tuik"),
+        ]
+        rates = merge_rates(selected, fallback)
+        index = rates_around_anchor(rates, Observation("2020-01", Decimal(100)))
+        self.assertEqual(
+            [row.month for row in index],
+            ["2019-12", "2020-01", "2020-02", "2020-03", "2020-04"],
+        )
+        self.assertEqual(index[1].value, Decimal(100))
+        self.assertEqual(index[2].value, Decimal(103))
+        self.assertEqual(index[3].value, Decimal("107.12"))
+        self.assertEqual(index[4].value, Decimal("112.476"))
+        self.assertEqual(index[2].source_url, "tuik")
+
+    def test_zero_monthly_change_takes_precedence_over_fallback(self):
+        primary = [Observation("2024-02", Decimal(0), "selected")]
+        fallback = [Observation("2024-02", Decimal(5), "tuik")]
+        self.assertEqual(merge_rates(primary, fallback), primary)
+
+    def test_ito_resumes_its_own_monthly_changes_after_a_filled_gap(self):
+        ito = [
+            Observation("2024-01", Decimal(200)),
+            Observation("2024-03", Decimal(240)),
+            Observation("2024-04", Decimal(252)),
+        ]
+        tuik = enag_rates("2024-02\t2\n2024-03\t3\n2024-04\t4\n2024-05\t1")
+        extended = extend_ito(ito, tuik)
+        self.assertEqual(extended[0].source_url, ITO_SOURCE)
+        self.assertEqual(
+            [row.value for row in extended],
+            [
+                Decimal(value)
+                for value in ("200", "204", "210.12", "220.626", "222.83226")
+            ],
+        )
+
+    def test_ito_keeps_exact_published_levels_and_anchor_attribution(self):
+        published = [
+            Observation("2024-01", Decimal("105.19"), "ito-release"),
+            Observation("2024-02", Decimal("111.09")),
+            Observation("2024-03", Decimal("116.83")),
+        ]
+        fallback = enag_rates("2023-12\t5\n2024-01\t2\n2024-02\t3\n2024-03\t4")
+        extended = extend_ito(published, fallback)
+        self.assertEqual(extended[1:], published)
 
 
 class UpstreamTest(unittest.TestCase):

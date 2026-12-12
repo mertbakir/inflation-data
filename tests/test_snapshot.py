@@ -7,7 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cli import main
-from inflation import enag_rates, month_name, month_number, rates_to_index
+from inflation import enag_rates, month_number, rates_to_index
+from providers import TUIK_SOURCE
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -57,17 +58,17 @@ class PublishedSnapshotTest(unittest.TestCase):
         )
         first = month_number(enag["start_month"])
         sources = enag.get("observation_sources", {})
-        self.assertEqual(
-            [
-                (
-                    month_name(first + offset),
-                    Decimal(value),
-                    sources.get(str(offset), ""),
-                )
-                for offset, value in enumerate(enag["values"])
-            ],
-            [(row.month, row.value, row.source_url) for row in expected],
-        )
+        for row in expected:
+            offset = month_number(row.month) - first
+            self.assertEqual(Decimal(enag["values"][offset]), row.value)
+            self.assertEqual(sources.get(str(offset), ""), row.source_url)
+
+    def test_both_extended_series_disclose_backfilled_months(self):
+        by_id = {series["id"]: series for series in self.snapshot["series"]}
+        for series_id in ("enag-cpi", "ito-istanbul-cpi"):
+            series = by_id[series_id]
+            self.assertEqual(series["start_month"], by_id["tuik-cpi"]["start_month"])
+            self.assertEqual(series["observation_sources"]["0"], TUIK_SOURCE)
 
     def test_gap_check_reports_unpublished_us_cpi_without_failing(self):
         output = io.StringIO()
