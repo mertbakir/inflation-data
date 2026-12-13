@@ -88,3 +88,9 @@ uv run python -m unittest discover -s tests
 uvx ruff check .
 uvx ruff format --check .
 ```
+
+## Daily exchange rates
+
+Run `uv run fx.py` to build the historical snapshot from [Frankfurter](https://api.frankfurter.dev/v2/rates). The generator requests one year at a time from 1999 through yesterday. It caches responses in the ignored `.fx-cache/` directory. Remove the corresponding cached response before rebuilding a corrected year.
+
+Each `data/fx/CODE.json` maps ISO dates to units of CODE per US dollar. USD is always 1. Dates without observations are omitted. Kin imports the files needed by a ledger in the background, stores the resulting currency pairs locally and gets subsequent closes directly from the provider.
